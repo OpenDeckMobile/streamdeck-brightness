@@ -1,0 +1,42 @@
+{
+	"Name": "Monitor Brightness",
+	"Version": "0.1.0.0",
+	"Author": "xenside",
+	"Description": "Up/Down keys for the primary monitor's brightness over DDC/CI. An Up and a Down key next to each other draw one shared fader, like Volume Controller NEO's Adjust pairs.",
+	"Category": "Monitor Brightness",
+	"CategoryIcon": "imgs/sun",
+	"Icon": "imgs/sun",
+	"SDKVersion": 2,
+	"CodePath": "bin/plugin.js",
+	"Nodejs": {
+		"Version": "20"
+	},
+	"Software": {
+		"MinimumVersion": "6.5"
+	},
+	"OS": [
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		}
+	],
+	"UUID": "com.xenside.brightness",
+	"Actions": [
+		{
+			"UUID": "com.xenside.brightness.up",
+			"Name": "Brightness Up",
+			"Icon": "imgs/sun",
+			"Tooltip": "Raise the primary monitor's brightness (settings.step, default 5). Hold to repeat.",
+			"Controllers": ["Keypad"],
+			"States": [{ "Image": "imgs/sun" }]
+		},
+		{
+			"UUID": "com.xenside.brightness.down",
+			"Name": "Brightness Down",
+			"Icon": "imgs/sun",
+			"Tooltip": "Lower the primary monitor's brightness (settings.step, default 5). Hold to repeat.",
+			"Controllers": ["Keypad"],
+			"States": [{ "Image": "imgs/sun" }]
+		}
+	]
+}
