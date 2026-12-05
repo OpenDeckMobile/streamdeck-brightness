@@ -17,30 +17,23 @@ const SetVCP = dxva2.func('bool __stdcall SetVCPFeature(intptr, uint8, uint32)')
 const DestroyPhysicalMonitor = dxva2.func('bool __stdcall DestroyPhysicalMonitor(intptr)');
 
 const BRIGHTNESS = 0x10;
-let handle = null;
 let queue = Promise.resolve();
 
 const callAsync = (fn, ...a) => new Promise((ok, ko) => fn.async(...a, (e, r) => (e ? ko(e) : ok(r))));
 
 function monitor() {
-	if (handle !== null) return handle;
 	const pm = { h: -1 };
 	// The primary monitor is the one at (0,0); 1 = MONITOR_DEFAULTTOPRIMARY.
 	if (!GetPhysicalMonitorsFromHMONITOR(MonitorFromPoint({ x: 0, y: 0 }, 1), 1, pm) || pm.h < 0) throw new Error('no physical monitor');
-	return (handle = pm.h);
+	return pm.h;
 }
 
-function drop() {
-	if (handle === null) return;
-	try { DestroyPhysicalMonitor(handle); } catch {}
-	handle = null;
-}
-
-// One call after the other. A failure drops the handle, so the next call reopens the monitor
-// (it was power-cycled, or the display layout changed).
+// One call after the other, each on a freshly opened handle (~0.1 ms). The handle is an index into the system's
+// physical monitor list: after a display change a cached one kept working but addressed the other monitor.
 function run(fn) {
 	const p = queue.then(async () => {
-		try { return await fn(monitor()); } catch (e) { drop(); throw e; }
+		const h = monitor();
+		try { return await fn(h); } finally { try { DestroyPhysicalMonitor(h); } catch {} }
 	});
 	queue = p.catch(() => {});
 	return p;
