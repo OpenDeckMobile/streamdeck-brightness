@@ -2,13 +2,15 @@
 /* Monitor Brightness: Up/Down keys for a monitor's brightness over DDC/CI, and a Power key that turns it off and on.
  * Raw Stream Deck SDK v2 socket, as in Foreground Boost. An Up and a Down key next to each other draw
  * one shared fader (Volume Controller NEO's Adjust-pair look); a lone key draws its own small gauge.
- * settings.monitor picks the monitor by hardware id ("GSM5C7D"); without it, the primary one. */
+ * settings.monitor picks the monitor by hardware id ("GSM5C7D"); without it, the primary one.
+ * monitor "SQUINT" is the Squint Firefox extension's brightness ceiling instead of a monitor (lib/squint.js). */
 
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const WebSocket = require('ws');
 const ddc = require('./lib/ddc');
+const squint = require('./lib/squint');
 const { pairSvg, gaugeSvg, powerSvg, pairGeo, toPng } = require('./lib/keyimage');
 
 const args = {};
@@ -27,6 +29,9 @@ const monOf = (monitor) => {
 	if (!mons.has(monitor)) mons.set(monitor, { monitor, cur: null, max: 100, live: false, written: null, want: null, writing: false, presses: 0, reading: null, power: null });
 	return mons.get(monitor);
 };
+const io = (monitor) => (monitor === 'SQUINT' ? squint : ddc);
+/** the values a key or drag can reach: Squint's ceiling stays within 5..95 */
+const range = (m) => (m.monitor === 'SQUINT' ? [squint.MIN, squint.MAX] : [0, m.max]);
 const monitorOf = (settings) => (typeof settings.monitor === 'string' ? settings.monitor.trim().toUpperCase() : '');
 
 const stepOf = (k) => {
@@ -58,13 +63,13 @@ function render() {
 function refresh(m, quiet) {
 	if (m.reading) return m.reading;
 	const presses = m.presses;
-	m.reading = ddc.get(m.monitor)
+	m.reading = io(m.monitor).get(m.monitor)
 		.then(({ cur, max }) => {
 			m.max = max;
 			m.live = true;
 			// a press during the read already moved the value, so this reading is stale
 			if (presses === m.presses && !m.writing) m.cur = m.written = Math.min(cur, max);
-			return ddc.getPower(m.monitor).then((on) => (m.power = on), () => {});
+			return io(m.monitor).getPower(m.monitor).then((on) => (m.power = on), () => {});
 		}, (e) => {
 			if (!quiet) m.live = false;
 			if (e.gone) m.power = false;
@@ -85,7 +90,7 @@ async function flush(m) {
 	try {
 		while (m.want != null && m.want !== m.written) {
 			const v = m.want;
-			await ddc.set(m.monitor, v);
+			await io(m.monitor).set(m.monitor, v);
 			m.written = v;
 		}
 		if (!m.live) {
@@ -110,15 +115,16 @@ function press(k) {
 		return;
 	}
 	const d = Math.max(1, Math.round((stepOf(k) * m.max) / 100)) * k.sign;
-	const v = Math.min(m.max, Math.max(0, m.cur + d));
+	const [lo, hi] = range(m);
+	const v = Math.min(hi, Math.max(lo, m.cur + d));
 	if (v !== m.cur) {
 		m.cur = m.want = v;
 		m.presses++;
 		render();
 		flush(m);
 	}
-	// hold to repeat, with the volume keys' timing; stops at 0 and at max
-	if (k.down && v > 0 && v < m.max) k.timer = setTimeout(() => press(k), k.repeated ? 200 : ((k.repeated = true), 400));
+	// hold to repeat, with the volume keys' timing; stops at the ends of the range
+	if (k.down && v > lo && v < hi) k.timer = setTimeout(() => press(k), k.repeated ? 200 : ((k.repeated = true), 400));
 }
 
 // Off is D6 = settings.powerOff, default 4 = standby (see ddc.setPower); the LG needs 5. The XG2401 stays connected and answers DDC in standby, and the state
@@ -208,15 +214,24 @@ function watchSignal() {
 }
 watchSignal();
 
+// Squint changed in Firefox (popup, Alt+[ / Alt+]), or Firefox closed (null)
+squint.onChange = (n) => {
+	const m = monOf('SQUINT');
+	m.live = n != null;
+	if (n != null && !m.writing) m.cur = m.written = n;
+	render();
+};
+
 // DeckSliders turns a finger dragging along the fader on the phone deck into lines on this pipe: "s <n> [monitor]"
 // sets that monitor's brightness (no monitor: the primary) to n/1000 of its range. It is applied here so DDC stays
-// in this one process.
+// in this one process. Squint's native host sends "squint" when Firefox starts, so its keys connect without polling.
 const PIPE = '\\\\.\\pipe\\com.xenside.brightness';
 
 function dragTo(monitor, permille) {
 	if (!Number.isFinite(permille)) return;
 	const m = monOf(monitor);
-	const v = Math.round((Math.max(0, Math.min(1000, permille)) * m.max) / 1000);
+	const [lo, hi] = range(m);
+	const v = Math.min(hi, Math.max(lo, Math.round((Math.max(0, Math.min(1000, permille)) * m.max) / 1000)));
 	if (v === m.cur) return;
 	m.cur = m.want = v;
 	m.presses++; // a read already under way is stale now
@@ -237,6 +252,7 @@ function listenPipe() {
 				const [cmd, n, monitor = ''] = buf.slice(0, i).trim().split(' ');
 				buf = buf.slice(i + 1);
 				if (cmd === 's') last.set(monitor.toUpperCase(), Number(n));
+				else if (cmd === 'squint' && [...keys.values()].some((k) => k.monitor === 'SQUINT')) refresh(monOf('SQUINT'), true);
 			}
 			last.forEach((n, monitor) => dragTo(monitor, n));
 			if (buf.length > 256) sock.destroy(); // no line is this long: not DeckSliders

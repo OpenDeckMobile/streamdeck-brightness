@@ -24,6 +24,18 @@ The Power key reads the power state on every press, then flips it. A ViewSonic X
 
 On the phone deck a finger can also drag along the fader. [DeckSliders](https://github.com/OpenDeckMobile/DeckSliders) sends the value under the finger to the named pipe `\\.\pipe\com.xenside.brightness` as `s <n> <monitor>` lines, where n is 0–1000 of the monitor's range and `<monitor>` is the keys' `monitor` setting (left out for the primary monitor). The plugin applies it like a press, newest value first, so DDC still runs only in this process.
 
+## Squint
+
+`monitor: "SQUINT"` points the keys at the brightness ceiling of the Squint Firefox extension (flashbang protection for videos, 5–95 %) instead of a monitor, so the same Up/Down pair and phone-deck drag set it. Squint's native messaging host `squint_bridge` (`bin/squint/host.js`, started by Firefox and closed with it) relays the value. It sends the ceiling to `\\.\pipe\squint` on connect and on every change, including ones from Squint's popup and Alt+[ / Alt+], and turns `s <percent>` lines from the plugin into a Squint setting. When it starts, it sends `squint` to the plugin's pipe, so visible Squint keys connect without polling. While Firefox is closed the keys are drawn at 45 % opacity.
+
+Register the host once per user (path of the installed plugin):
+
+```powershell
+reg add "HKCU\Software\Mozilla\NativeMessagingHosts\squint_bridge" /ve /t REG_SZ /d "$env:APPDATA\Elgato\StreamDeck\Plugins\com.xenside.brightness.sdPlugin\bin\squint\squint_bridge.json" /f
+```
+
+The host runs on the system `node`.
+
 ## Install
 
 Install the dependencies (koffi, ws and @resvg/resvg-js) once, then copy the plugin folder:
@@ -41,4 +53,4 @@ Close Stream Deck, copy `com.xenside.brightness.sdPlugin` into `%APPDATA%\Elgato
 node test.js
 ```
 
-`node test.js <dir>` also writes sample key PNGs; `--ddc` reads (never writes) the monitor's current brightness.
+`node test.js <dir>` also writes sample key PNGs; `--ddc` reads (never writes) the monitor's current brightness; `--squint` round-trips the Squint host with a fake extension (close Firefox first, it owns the pipe).

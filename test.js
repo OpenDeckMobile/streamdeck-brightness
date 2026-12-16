@@ -1,6 +1,7 @@
 'use strict';
 // node test.js [outDir]   - pairing/rendering asserts; with outDir, also writes sample PNGs to look at.
 // node test.js --ddc      - also reads (never writes) the primary monitor's brightness.
+// node test.js --squint   - also round-trips the Squint native host (close Firefox first: it owns the pipe).
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -70,6 +71,33 @@ if (out) {
 		const [a, b] = await Promise.all([ddc.get(), ddc.get()]);
 		assert.ok(a.max > 0 && a.cur <= a.max && b.cur === a.cur);
 		console.log('ddc', a, Date.now() - t, 'ms for two queued reads');
+	}
+	if (process.argv.includes('--squint')) {
+		// the native host between a fake extension (its stdio) and lib/squint.js; needs Firefox's own host not running
+		const host = require('child_process').spawn(process.execPath, [path.join(lib, '..', 'squint', 'host.js')]);
+		const frame = (o) => {
+			const b = Buffer.from(JSON.stringify(o)), h = Buffer.alloc(4);
+			h.writeUInt32LE(b.length);
+			return Buffer.concat([h, b]);
+		};
+		const fromHost = () => new Promise((res) => host.stdout.once('data', (d) => res(JSON.parse(d.subarray(4)))));
+		host.stdin.write(frame({ ceiling: 0.45 }));
+		await new Promise((r) => setTimeout(r, 500));
+		const squint = require(path.join(lib, 'squint'));
+		const seen = [];
+		squint.onChange = (n) => seen.push(n);
+		assert.deepStrictEqual(await squint.get(), { cur: 45, max: 100 });
+		const sent = fromHost();
+		await squint.set('SQUINT', 60);
+		assert.deepStrictEqual(await sent, { ceiling: 0.6 });
+		await new Promise((r) => setTimeout(r, 600)); // past the echo window
+		host.stdin.write(frame({ ceiling: 0.3 })); // a popup change reaches the deck
+		await new Promise((r) => setTimeout(r, 200));
+		host.stdin.end(); // Firefox closed: the host exits and the keys go dim
+		await new Promise((r) => host.on('exit', r));
+		await new Promise((r) => setTimeout(r, 200));
+		assert.deepStrictEqual(seen.slice(-2), [30, null]);
+		console.log('squint bridge ok');
 	}
 	console.log('ok');
 })().catch((e) => {
