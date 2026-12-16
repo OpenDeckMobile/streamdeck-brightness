@@ -1,13 +1,15 @@
 'use strict';
-/* The SQUINT "monitor": the Squint Firefox extension's brightness ceiling, in percent, through its native host
+/* The SQUINT "monitor": the Squint Firefox extension's level, through its native host
  * (../squint/host.js) on \\.\pipe\squint. Same get/set/getPower shape as ddc.js. The host pushes the value on
- * connect and on every change (popup, Alt+[ / Alt+]), so nothing is polled. */
+ * connect and on every change (popup, Alt+D / Alt+[ / Alt+]), so nothing is polled. The level is the reduction,
+ * 100 - ceiling %: 0 turns Squint off and 95 is its darkest ceiling (5 %). */
 
 const net = require('net');
 
-const PIPE = '\\\\.\\pipe\\squint';
-// Squint's own range (popup.js, background.js): a value outside it is clamped there, so keep it here too.
-const MIN = 5, MAX = 95;
+const PIPE = process.env.SQUINT_PIPE || '\\\\.\\pipe\\squint'; // override: test.js runs beside Firefox's host
+// Squint's ceiling stays within 5..95 % (popup.js, background.js), so the level tops out at 95.
+// ponytail: 1..4 (only with a step other than 5) land on 5 in Squint; the fader shows the sent value until the next push.
+const MIN = 0, MAX = 95;
 
 let sock = null, cur = null, lastSet = 0;
 const waiters = [];
