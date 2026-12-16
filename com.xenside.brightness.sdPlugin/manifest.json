@@ -1,8 +1,8 @@
 {
 	"Name": "Monitor Brightness",
-	"Version": "0.1.0.0",
+	"Version": "0.2.0.0",
 	"Author": "xenside",
-	"Description": "Up/Down keys for the primary monitor's brightness over DDC/CI. An Up and a Down key next to each other draw one shared fader, like Volume Controller NEO's Adjust pairs.",
+	"Description": "Up/Down keys for a monitor's brightness over DDC/CI, and a Power key that turns it off and on. An Up and a Down key next to each other draw one shared fader, like Volume Controller NEO's Adjust pairs.",
 	"Category": "Monitor Brightness",
 	"CategoryIcon": "imgs/sun",
 	"Icon": "imgs/sun",
@@ -26,7 +26,7 @@
 			"UUID": "com.xenside.brightness.up",
 			"Name": "Brightness Up",
 			"Icon": "imgs/sun",
-			"Tooltip": "Raise the primary monitor's brightness (settings.step, default 5). Hold to repeat.",
+			"Tooltip": "Raise the monitor's brightness (settings.monitor, default the primary one) (settings.step, default 5). Hold to repeat.",
 			"Controllers": ["Keypad"],
 			"States": [{ "Image": "imgs/sun" }]
 		},
@@ -34,7 +34,15 @@
 			"UUID": "com.xenside.brightness.down",
 			"Name": "Brightness Down",
 			"Icon": "imgs/sun",
-			"Tooltip": "Lower the primary monitor's brightness (settings.step, default 5). Hold to repeat.",
+			"Tooltip": "Lower the monitor's brightness (settings.monitor, default the primary one) (settings.step, default 5). Hold to repeat.",
+			"Controllers": ["Keypad"],
+			"States": [{ "Image": "imgs/sun" }]
+		},
+		{
+			"UUID": "com.xenside.brightness.power",
+			"Name": "Monitor Power",
+			"Icon": "imgs/sun",
+			"Tooltip": "Turn the monitor (settings.monitor, default the primary one) off, or back on.",
 			"Controllers": ["Keypad"],
 			"States": [{ "Image": "imgs/sun" }]
 		}

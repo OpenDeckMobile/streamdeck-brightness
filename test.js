@@ -5,7 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const lib = path.join(__dirname, 'com.xenside.brightness.sdPlugin', 'bin', 'lib');
-const { pairSvg, gaugeSvg, pairGeo, toPng } = require(path.join(lib, 'keyimage'));
+const { pairSvg, gaugeSvg, powerSvg, pairGeo, toPng } = require(path.join(lib, 'keyimage'));
 
 const up = { device: 'D', col: 4, row: 0, sign: 1 };
 const down = { device: 'D', col: 4, row: 1, sign: -1 };
@@ -20,6 +20,9 @@ assert.deepStrictEqual(pairGeo(r, [l, r]), { orient: 'h', plusFirst: false, isPl
 assert.strictEqual(pairGeo(up, [up, { ...down, device: 'E' }]), null);
 assert.strictEqual(pairGeo(up, [up, { ...down, sign: 1 }]), null);
 assert.strictEqual(pairGeo(up, [up, { ...down, col: 3 }]), null);
+// keys for another monitor don't pair
+assert.strictEqual(pairGeo({ ...up, monitor: 'A' }, [{ ...up, monitor: 'A' }, { ...down, monitor: 'B' }]), null);
+assert.ok(pairGeo({ ...up, monitor: 'A' }, [{ ...up, monitor: 'A' }, { ...down, monitor: 'A' }]));
 assert.strictEqual(pairGeo({ device: 'D', sign: 1 }, [{ device: 'D', sign: 1 }, { device: 'D', sign: -1 }]), null);
 
 const s = { duoPreset: 'blue' };
@@ -36,6 +39,12 @@ assert.match(gaugeSvg(0.85, true, { s }), />85<tspan/);
 // custom theme blends; bad colours fall back to blue
 assert.match(pairSvg(0.5, true, { ...vUp, s: { duoPreset: 'custom', duoBg: '#000000', duoAccent: '#ffffff' } }), /fill="#666666"/);
 assert.match(pairSvg(0.5, true, { ...vUp, s: { duoPreset: 'custom', duoBg: 'red', duoAccent: '#ffffff' } }), /fill="#3b4c66"/);
+// settings.name replaces "Monitor", escaped
+assert.match(pairSvg(0.5, true, { ...vDown, s: { name: 'LG <1>' } }), />LG &#60;1&#62;</);
+// power key: bright glyph and ON when on, dim glyph and OFF when off, faded while unknown
+assert.match(powerSvg(true, true, { s: { name: 'LG' } }), /stroke="#67a4ff".*>LG ON</);
+assert.match(powerSvg(false, true, { s }), /stroke="#4c70a3".*>Monitor OFF</);
+assert.match(powerSvg(true, false, { s }), /opacity="0.45"/);
 // rendered as PNG (resvg loads)
 assert.ok(toPng(pairSvg(0.5, true, vUp)).startsWith('data:image/png;base64,'));
 
@@ -49,6 +58,8 @@ if (out) {
 	}
 	png('gauge_0.6', gaugeSvg(0.6, true, { s }));
 	png('down_off', pairSvg(0.5, false, vDown));
+	png('power_on', powerSvg(true, true, { s: { ...s, name: 'XG2401' } }));
+	png('power_off', powerSvg(false, true, { s: { ...s, name: 'XG2401' } }));
 	console.log('PNGs in', out);
 }
 
