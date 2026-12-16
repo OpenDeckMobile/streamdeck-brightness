@@ -9,6 +9,7 @@ Settings (no property inspector, edit the profile manifest):
 - `monitor`: the monitor's hardware id, the EDID maker and product code in its device id (`MONITOR\GSM5C7D\...`, shown in Device Manager under the monitor's Hardware Ids). Default: the primary monitor. The id stays the same when Windows renumbers `\\.\DISPLAYn` because a monitor dropped out.
 - `name`: label under the fader and on the Power key, default `Monitor`
 - `step`: percent per press, 1 to 50, default 5
+- `powerOff` (Power key): the D6 value that turns the monitor off, `4` (standby, default) or `5` (power off). The LG 27GS95QE ignores 4; with 5 it turns off but only its own button turns it back on.
 - `duoPreset`: `blue`, `purple`, `orange`, `red`, or `custom` with `duoBg` and `duoAccent` as `#rrggbb`
 
 The value is read again when the keys appear, at the start of each press (about 60 ms added) and 3 s after the PC wakes. There's no polling, because DDC/CI can't report a change and Windows has no brightness event for external monitors. Instead, the Automations scripts that set brightness (NightMode, MovieMode, Startup, monitor100) write `%LOCALAPPDATA%\com.xenside.brightness\changed` after their last DDC call, and the plugin re-reads when that file changes. A new script that sets brightness needs the same line:

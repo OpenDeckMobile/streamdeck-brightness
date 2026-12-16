@@ -121,7 +121,7 @@ function press(k) {
 	if (k.down && v > 0 && v < m.max) k.timer = setTimeout(() => press(k), k.repeated ? 200 : ((k.repeated = true), 400));
 }
 
-// Off is D6 = 4, standby (see ddc.setPower). The XG2401 stays connected and answers DDC in standby, and the state
+// Off is D6 = settings.powerOff, default 4 = standby (see ddc.setPower); the LG needs 5. The XG2401 stays connected and answers DDC in standby, and the state
 // is read again a few seconds after a change. A monitor that leaves Windows when off (the LG after D6 = 5 or its
 // own button) can't be reached over DDC: its key then shows OFF and a press only logs.
 // The state is read on every press: the scene scripts and the monitors' own buttons change it too.
@@ -130,7 +130,7 @@ async function togglePower(k) {
 	await ddc.getPower(m.monitor).then((on) => (m.power = on), (e) => e.gone && (m.power = false));
 	const on = m.power === false;
 	try {
-		await ddc.setPower(m.monitor, on);
+		await ddc.setPower(m.monitor, on, Number(k.settings.powerOff) === 5 ? 5 : 4);
 		m.power = on;
 	} catch (e) {
 		log(`power ${m.monitor || 'primary'} failed: ${e.message}`);
