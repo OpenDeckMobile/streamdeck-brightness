@@ -1,6 +1,6 @@
 # Monitor Brightness (Stream Deck plugin)
 
-Brightness Up and Brightness Down keys for a monitor's brightness over DDC/CI (VCP 0x10, dxva2 through koffi), and a Monitor Power key that turns it off and on (VCP 0xD6: 5 off, 1 on, as ControlMyMonitor's /TurnOff and /TurnOn).
+Brightness Up and Brightness Down keys for a monitor's brightness over DDC/CI (VCP 0x10, dxva2 through koffi), and a Monitor Power key that turns it off and on (VCP 0xD6: 4 standby, 1 on). 4 is the only off value both monitors here list in their capabilities; 5, what ControlMyMonitor's /TurnOff sends, made the LG 27GS95QE drop off HDMI and USB until its power button was pressed.
 
 Put an Up and a Down key next to each other and they draw one shared fader, the same look as Volume Controller NEO's Adjust pairs (duotone, blue preset). A key without a partner draws its own small gauge. 100% reads "MAX". Hold a key to repeat: first step at 400 ms, then every 200 ms.
 
@@ -19,7 +19,7 @@ if exist "%LOCALAPPDATA%\com.xenside.brightness\" (echo %TIME%)>"%LOCALAPPDATA%\
 
 A change from the monitor's own menu shows on the next press or when the page is opened again. If the monitor doesn't answer, the keys are drawn at 45% opacity.
 
-The Power key reads the power state on every press, then flips it. Some monitors (a ViewSonic XG2401 here) stay connected and answer DDC while off, so the key turns them back on. Others (an LG 27GS95QE) leave Windows when they power off; DDC can't reach them any more, so their key shows OFF and only the monitor's own button turns them back on.
+The Power key reads the power state on every press, then flips it. A ViewSonic XG2401 stays connected and answers DDC in standby, so the key turns it back on. A monitor that leaves Windows when off (the LG 27GS95QE after D6 = 5 or its own button) can't be reached over DDC any more: its key shows OFF and only the monitor's button turns it back on.
 
 On the phone deck a finger can also drag along the fader. [DeckSliders](https://github.com/OpenDeckMobile/DeckSliders) sends the value under the finger to the named pipe `\\.\pipe\com.xenside.brightness` as `s <n> <monitor>` lines, where n is 0–1000 of the monitor's range and `<monitor>` is the keys' `monitor` setting (left out for the primary monitor). The plugin applies it like a press, newest value first, so DDC still runs only in this process.
 
