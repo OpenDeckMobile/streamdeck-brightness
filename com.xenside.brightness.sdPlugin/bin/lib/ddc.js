@@ -88,7 +88,8 @@ const get = (id) => getVcp(id, BRIGHTNESS).then(({ cur, max }) => ({ cur, max: m
 const set = (id, v) => setVcp(id, BRIGHTNESS, v);
 /** -> true when on (D6 = 1; 2-5 are the standby/off states) */
 const getPower = (id) => getVcp(id, POWER).then(({ cur }) => cur === 1);
-// 5 = power off, what ControlMyMonitor /TurnOff sends; 1 = on, as /TurnOn
-const setPower = (id, on) => setVcp(id, POWER, on ? 1 : 5);
+// 4 = DPM off (standby), the only off value the LG 27GS95QE and the XG2401 list in their capabilities; 1 = on.
+// 5 (power off, what ControlMyMonitor /TurnOff sends) made the LG drop off both HDMI and USB until its button.
+const setPower = (id, on) => setVcp(id, POWER, on ? 1 : 4);
 
 module.exports = { get, set, getPower, setPower, gdiName };
