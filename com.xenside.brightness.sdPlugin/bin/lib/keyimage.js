@@ -26,6 +26,7 @@ function theme(s = {}) {
 
 const FONT = 'font-family="Segoe UI, Arial, sans-serif" font-weight="700"';
 const NAME = 'Monitor';
+const esc = (t) => String(t || '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // Sun in a 100-unit box: disc in the bright tone, rays in the secondary tone.
 function sun(th, x, y, s) {
@@ -59,7 +60,7 @@ function pairSvg(level, live, { orient, plusFirst, isPlus, s }) {
 		knob = `<circle cx="${v ? 24 : k}" cy="${v ? k : 120}" r="13" fill="${th.pri}" stroke="${th.bg}" stroke-width="4"/>`,
 		ic = v ? { x: 49, y: 30, s: 78 } : { x: 30, y: 10, s: 86 },
 		tx = v ? 88 : 216, ty = v ? 144 + 76 : 70,
-		name = `<text x="${tx}" y="${ty + (v ? 26 : 28)}" text-anchor="middle" ${FONT} font-size="17" fill="${th.pri}">${NAME}</text>`;
+		name = `<text x="${tx}" y="${ty + (v ? 26 : 28)}" text-anchor="middle" ${FONT} font-size="17" fill="${th.pri}">${esc(s && s.name) || NAME}</text>`;
 	return svg(th, `<g transform="translate(${v ? 0 : -off} ${v ? -off : 0})"><g opacity="${live ? 1 : 0.45}">${track}${knob}${sun(th, ic.x, ic.y, ic.s)}${pct(th, tx, ty, 44, Math.round(100 * vol))}${name}</g></g>`);
 }
 
@@ -73,9 +74,17 @@ function gaugeSvg(level, live, { s }) {
 		+ `${sun(th, 51, 14, 74)}${pct(th, 88, 128, 36, Math.round(100 * vol))}</g>`);
 }
 
-/** key: { device, col, row, sign }. An adjacent key on the same deck with the opposite sign makes a pair. */
+/** A Power key: the power glyph bright when the monitor is on, dim when off; faded while the state is unknown. */
+function powerSvg(on, known, { s }) {
+	const th = theme(s), c = on ? th.pri : th.sec;
+	return svg(th, `<g opacity="${known ? 1 : 0.45}"><path d="M54.4 37.4A30 30 0 1 0 89.6 37.4" fill="none" stroke="${c}" stroke-width="10" stroke-linecap="round"/>`
+		+ `<path d="M72 24V58" stroke="${c}" stroke-width="10" stroke-linecap="round"/>`
+		+ `<text x="72" y="124" text-anchor="middle" ${FONT} font-size="20" fill="${th.pri}">${esc(s && s.name) || NAME} ${on ? 'ON' : 'OFF'}</text></g>`);
+}
+
+/** key: { device, col, row, sign, monitor }. An adjacent key for the same monitor on the same deck with the opposite sign makes a pair. */
 function pairGeo(key, all) {
-	const o = all.find((x) => x.device === key.device && x.sign === -key.sign && Math.abs(x.col - key.col) + Math.abs(x.row - key.row) === 1);
+	const o = all.find((x) => x.device === key.device && x.monitor === key.monitor && x.sign === -key.sign && Math.abs(x.col - key.col) + Math.abs(x.row - key.row) === 1);
 	if (!o) return null;
 	const plus = key.sign > 0 ? key : o, minus = key.sign > 0 ? o : key, v = plus.col === minus.col;
 	return { orient: v ? 'v' : 'h', plusFirst: v ? plus.row < minus.row : plus.col < minus.col, isPlus: key.sign > 0 };
@@ -92,4 +101,4 @@ function toPng(s) {
 	}
 }
 
-module.exports = { pairSvg, gaugeSvg, pairGeo, toPng };
+module.exports = { pairSvg, gaugeSvg, powerSvg, pairGeo, toPng };

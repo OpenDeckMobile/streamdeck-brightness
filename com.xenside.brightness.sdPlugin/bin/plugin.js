@@ -1,14 +1,15 @@
 'use strict';
-/* Monitor Brightness: Up/Down keys for the primary monitor's brightness over DDC/CI.
+/* Monitor Brightness: Up/Down keys for a monitor's brightness over DDC/CI, and a Power key that turns it off and on.
  * Raw Stream Deck SDK v2 socket, as in Foreground Boost. An Up and a Down key next to each other draw
- * one shared fader (Volume Controller NEO's Adjust-pair look); a lone key draws its own small gauge. */
+ * one shared fader (Volume Controller NEO's Adjust-pair look); a lone key draws its own small gauge.
+ * settings.monitor picks the monitor by hardware id ("GSM5C7D"); without it, the primary one. */
 
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const WebSocket = require('ws');
 const ddc = require('./lib/ddc');
-const { pairSvg, gaugeSvg, pairGeo, toPng } = require('./lib/keyimage');
+const { pairSvg, gaugeSvg, powerSvg, pairGeo, toPng } = require('./lib/keyimage');
 
 const args = {};
 for (let i = 2; i < process.argv.length - 1; i += 2) args[process.argv[i].replace(/^-+/, '')] = process.argv[i + 1];
@@ -17,10 +18,16 @@ const sd = new WebSocket('ws://127.0.0.1:' + args.port);
 const send = (o) => sd.readyState === WebSocket.OPEN && sd.send(JSON.stringify(o));
 const log = (m) => send({ event: 'logMessage', payload: { message: 'brightness: ' + m } });
 
-/** context -> { context, device, col, row, sign, settings, svg, down, repeated, timer } */
+/** context -> { context, device, col, row, sign (0 = power key), monitor, settings, svg, down, repeated, timer } */
 const keys = new Map();
-/** cur: shown value (moves at once on a press); written: last value the monitor accepted. */
-const mon = { cur: null, max: 100, live: false, written: null, want: null, writing: false, presses: 0, reading: null };
+/** monitor ('' = primary) -> monitor state.
+ * cur: shown value (moves at once on a press); written: last value the monitor accepted; power: true/false/null. */
+const mons = new Map();
+const monOf = (monitor) => {
+	if (!mons.has(monitor)) mons.set(monitor, { monitor, cur: null, max: 100, live: false, written: null, want: null, writing: false, presses: 0, reading: null, power: null });
+	return mons.get(monitor);
+};
+const monitorOf = (settings) => (typeof settings.monitor === 'string' ? settings.monitor.trim().toUpperCase() : '');
 
 const stepOf = (k) => {
 	const n = Number(k.settings.step);
@@ -28,11 +35,15 @@ const stepOf = (k) => {
 };
 
 function render() {
-	const all = [...keys.values()];
-	const level = mon.cur == null ? 0 : mon.cur / mon.max;
+	const all = [...keys.values()], faders = all.filter((k) => k.sign);
 	for (const k of all) {
-		const geo = pairGeo(k, all), s = k.settings;
-		const svg = geo ? pairSvg(level, mon.live, { ...geo, s }) : gaugeSvg(level, mon.live, { s });
+		const m = monOf(k.monitor), s = k.settings;
+		let svg;
+		if (!k.sign) svg = powerSvg(m.power !== false, m.power != null, { s });
+		else {
+			const level = m.cur == null ? 0 : m.cur / m.max, geo = pairGeo(k, faders);
+			svg = geo ? pairSvg(level, m.live, { ...geo, s }) : gaugeSvg(level, m.live, { s });
+		}
 		// the phone deck is slow to take images, so only send ones that changed
 		if (svg === k.svg) continue;
 		k.svg = svg;
@@ -43,82 +54,100 @@ function render() {
 // Brightness also changes outside the plugin (the Automations scene scripts, one of them on the key next to
 // these, and the monitor's OSD), so it is read when the keys appear, at the start of each press, when a
 // scene script signals (see watchSignal), and after the PC wakes. quiet: a failed read doesn't dim the keys.
-function refresh(quiet) {
-	if (mon.reading) return mon.reading;
-	const presses = mon.presses;
-	mon.reading = ddc.get()
+// The power state is read with it: the scene scripts also turn the second monitor off and on.
+function refresh(m, quiet) {
+	if (m.reading) return m.reading;
+	const presses = m.presses;
+	m.reading = ddc.get(m.monitor)
 		.then(({ cur, max }) => {
-			mon.max = max;
-			mon.live = true;
+			m.max = max;
+			m.live = true;
 			// a press during the read already moved the value, so this reading is stale
-			if (presses === mon.presses && !mon.writing) mon.cur = mon.written = Math.min(cur, max);
+			if (presses === m.presses && !m.writing) m.cur = m.written = Math.min(cur, max);
+			return ddc.getPower(m.monitor).then((on) => (m.power = on), () => {});
 		}, (e) => {
-			if (!quiet) mon.live = false;
-			log('read failed: ' + e.message);
+			if (!quiet) m.live = false;
+			if (e.gone) m.power = false;
+			log(`read ${m.monitor || 'primary'} failed: ${e.message}`);
 		})
 		.finally(() => {
-			mon.reading = null;
+			m.reading = null;
 			render();
 		});
-	return mon.reading;
+	return m.reading;
 }
+const refreshAll = (quiet) => new Set([...keys.values()].map((k) => k.monitor)).forEach((d) => refresh(monOf(d), quiet));
 
 // One write at a time, always the newest value: presses faster than DDC (~60 ms) skip the values in between.
-async function flush() {
-	if (mon.writing) return;
-	mon.writing = true;
+async function flush(m) {
+	if (m.writing) return;
+	m.writing = true;
 	try {
-		while (mon.want != null && mon.want !== mon.written) {
-			const v = mon.want;
-			await ddc.set(v);
-			mon.written = v;
+		while (m.want != null && m.want !== m.written) {
+			const v = m.want;
+			await ddc.set(m.monitor, v);
+			m.written = v;
 		}
-		if (!mon.live) {
-			mon.live = true;
+		if (!m.live) {
+			m.live = true;
 			render();
 		}
 	} catch (e) {
-		mon.live = false;
-		mon.written = null;
-		log('write failed: ' + e.message);
+		m.live = false;
+		m.written = null;
+		log(`write ${m.monitor || 'primary'} failed: ${e.message}`);
 		render();
 	} finally {
-		mon.writing = false;
+		m.writing = false;
 	}
 }
 
 function press(k) {
+	const m = monOf(k.monitor);
 	clearTimeout(k.timer);
-	if (mon.cur == null) {
-		refresh().then(() => mon.cur != null && press(k));
+	if (m.cur == null) {
+		refresh(m).then(() => m.cur != null && press(k));
 		return;
 	}
-	const d = Math.max(1, Math.round((stepOf(k) * mon.max) / 100)) * k.sign;
-	const v = Math.min(mon.max, Math.max(0, mon.cur + d));
-	if (v !== mon.cur) {
-		mon.cur = mon.want = v;
-		mon.presses++;
+	const d = Math.max(1, Math.round((stepOf(k) * m.max) / 100)) * k.sign;
+	const v = Math.min(m.max, Math.max(0, m.cur + d));
+	if (v !== m.cur) {
+		m.cur = m.want = v;
+		m.presses++;
 		render();
-		flush();
+		flush(m);
 	}
 	// hold to repeat, with the volume keys' timing; stops at 0 and at max
-	if (k.down && v > 0 && v < mon.max) k.timer = setTimeout(() => press(k), k.repeated ? 200 : ((k.repeated = true), 400));
+	if (k.down && v > 0 && v < m.max) k.timer = setTimeout(() => press(k), k.repeated ? 200 : ((k.repeated = true), 400));
+}
+
+// Off is D6 = 5, as ControlMyMonitor /TurnOff. The XG2401 stays connected and answers DDC while off; when it comes
+// back on, Windows drops it for ~2 s while the signal returns, so the state is read again after that. The LG
+// 27GS95QE leaves Windows when off, so DDC can't turn it back on: its key then shows OFF and the press only logs.
+// The state is read on every press: the scene scripts and the monitors' own buttons change it too.
+async function togglePower(k) {
+	const m = monOf(k.monitor);
+	await ddc.getPower(m.monitor).then((on) => (m.power = on), (e) => e.gone && (m.power = false));
+	const on = m.power === false;
+	try {
+		await ddc.setPower(m.monitor, on);
+		m.power = on;
+	} catch (e) {
+		log(`power ${m.monitor || 'primary'} failed: ${e.message}`);
+	}
+	render();
+	setTimeout(() => refresh(m, true), on ? 4000 : 1000);
 }
 
 function handle(msg) {
 	const k = keys.get(msg.context);
 	switch (msg.event) {
 		case 'willAppear': {
-			const c = (msg.payload && msg.payload.coordinates) || {};
-			keys.set(msg.context, {
-				context: msg.context,
-				device: msg.device,
-				col: c.column,
-				row: c.row,
-				sign: msg.action.endsWith('.up') ? 1 : -1,
-				settings: (msg.payload && msg.payload.settings) || {},
-			});
-			refresh(); // renders when the read is done
+			const c = (msg.payload && msg.payload.coordinates) || {}, settings = (msg.payload && msg.payload.settings) || {};
+			const a = msg.action.split('.').pop();
+			const key = { context: msg.context, device: msg.device, col: c.column, row: c.row, sign: a === 'up' ? 1 : a === 'down' ? -1 : 0, monitor: monitorOf(settings), settings };
+			keys.set(msg.context, key);
+			refresh(monOf(key.monitor)); // renders when the read is done
 			break;
 		}
 		case 'willDisappear':
@@ -131,16 +160,23 @@ function handle(msg) {
 		case 'didReceiveSettings':
 			if (!k) break;
 			k.settings = msg.payload.settings || {};
-			render();
+			k.monitor = monitorOf(k.settings);
+			refresh(monOf(k.monitor));
 			break;
-		case 'keyDown':
+		case 'keyDown': {
 			if (!k) break;
+			if (!k.sign) {
+				togglePower(k);
+				break;
+			}
+			const m = monOf(k.monitor);
 			k.down = true;
 			k.repeated = false;
 			// step from the monitor's real value (+~60 ms), unless our own write is still going
-			if (mon.writing) press(k);
-			else refresh().then(() => press(k));
+			if (m.writing) press(k);
+			else refresh(m).then(() => press(k));
 			break;
+		}
 		case 'keyUp':
 			if (!k) break;
 			k.down = false;
@@ -148,7 +184,7 @@ function handle(msg) {
 			break;
 		case 'systemDidWakeUp':
 			// the monitor needs a moment after wake before it answers DDC
-			setTimeout(refresh, 3000);
+			setTimeout(refreshAll, 3000);
 			break;
 	}
 }
@@ -164,7 +200,7 @@ function watchSignal() {
 		fs.watch(SIGNAL_DIR, () => {
 			// one write fires several events; also gives the monitor a moment after the script's write
 			clearTimeout(t);
-			t = setTimeout(() => keys.size && refresh(true), 150);
+			t = setTimeout(() => refreshAll(true), 150);
 		}).on('error', (e) => log('signal watch: ' + e.message));
 	} catch (e) {
 		log('signal watch: ' + e.message);
@@ -172,18 +208,20 @@ function watchSignal() {
 }
 watchSignal();
 
-// DeckSliders turns a finger dragging along the fader on the phone deck into lines on this pipe: "s <n>" sets the
-// brightness to n/1000 of the monitor's range. It is applied here so DDC stays in this one process.
+// DeckSliders turns a finger dragging along the fader on the phone deck into lines on this pipe: "s <n> [monitor]"
+// sets that monitor's brightness (no monitor: the primary) to n/1000 of its range. It is applied here so DDC stays
+// in this one process.
 const PIPE = '\\\\.\\pipe\\com.xenside.brightness';
 
-function dragTo(permille) {
+function dragTo(monitor, permille) {
 	if (!Number.isFinite(permille)) return;
-	const v = Math.round((Math.max(0, Math.min(1000, permille)) * mon.max) / 1000);
-	if (v === mon.cur) return;
-	mon.cur = mon.want = v;
-	mon.presses++; // a read already under way is stale now
+	const m = monOf(monitor);
+	const v = Math.round((Math.max(0, Math.min(1000, permille)) * m.max) / 1000);
+	if (v === m.cur) return;
+	m.cur = m.want = v;
+	m.presses++; // a read already under way is stale now
 	render();
-	flush();
+	flush(m);
 }
 
 function listenPipe() {
@@ -192,14 +230,15 @@ function listenPipe() {
 		sock.setEncoding('ascii');
 		sock.on('data', (d) => {
 			buf += d;
-			// Values that arrived together: only the newest is drawn (each image costs the phone deck time).
-			let last = null, i;
+			// Values that arrived together: only the newest per monitor is drawn (each image costs the phone deck time).
+			const last = new Map();
+			let i;
 			while ((i = buf.indexOf('\n')) >= 0) {
-				const line = buf.slice(0, i);
+				const [cmd, n, monitor = ''] = buf.slice(0, i).trim().split(' ');
 				buf = buf.slice(i + 1);
-				if (line.startsWith('s ')) last = Number(line.slice(2));
+				if (cmd === 's') last.set(monitor.toUpperCase(), Number(n));
 			}
-			if (last != null) dragTo(last);
+			last.forEach((n, monitor) => dragTo(monitor, n));
 			if (buf.length > 256) sock.destroy(); // no line is this long: not DeckSliders
 		});
 		sock.on('error', () => {});
