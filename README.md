@@ -26,7 +26,7 @@ On the phone deck a finger can also drag along the fader. [DeckSliders](https://
 
 ## Squint
 
-`monitor: "SQUINT"` points the keys at the brightness ceiling of the Squint Firefox extension (flashbang protection for videos, 5–95 %) instead of a monitor, so the same Up/Down pair and phone-deck drag set it. Squint's native messaging host `squint_bridge` (`bin/squint/host.js`, started by Firefox and closed with it) relays the value. It sends the ceiling to `\\.\pipe\squint` on connect and on every change, including ones from Squint's popup and Alt+[ / Alt+], and turns `s <percent>` lines from the plugin into a Squint setting. When it starts, it sends `squint` to the plugin's pipe, so visible Squint keys connect without polling. While Firefox is closed the keys are drawn at 45 % opacity.
+`monitor: "SQUINT"` points the keys at the Squint Firefox extension (flashbang protection for videos) instead of a monitor, so the same Up/Down pair and phone-deck drag set it. The fader shows the reduction, 100 − Squint's brightness ceiling, from 0 to 95 %: 0 turns Squint off, and any other value turns it on in Adaptive mode. Squint's native messaging host `squint_bridge` (`bin/squint/host.js`, started by Firefox and closed with it) relays the value. It sends the level to `\\.\pipe\squint` on connect and on every change, including ones from Squint's popup and Alt+D / Alt+[ / Alt+], and turns `s <level>` lines from the plugin into Squint settings. When it starts, it sends `squint` to the plugin's pipe, so visible Squint keys connect without polling. While Firefox is closed the keys are drawn at 45 % opacity.
 
 Register the host once per user (path of the installed plugin):
 
@@ -53,4 +53,4 @@ Close Stream Deck, copy `com.xenside.brightness.sdPlugin` into `%APPDATA%\Elgato
 node test.js
 ```
 
-`node test.js <dir>` also writes sample key PNGs; `--ddc` reads (never writes) the monitor's current brightness; `--squint` round-trips the Squint host with a fake extension (close Firefox first, it owns the pipe).
+`node test.js <dir>` also writes sample key PNGs; `--ddc` reads (never writes) the monitor's current brightness; `--squint` round-trips the Squint host with a fake extension, on a test pipe beside Firefox's.

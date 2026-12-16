@@ -3,7 +3,7 @@
  * Raw Stream Deck SDK v2 socket, as in Foreground Boost. An Up and a Down key next to each other draw
  * one shared fader (Volume Controller NEO's Adjust-pair look); a lone key draws its own small gauge.
  * settings.monitor picks the monitor by hardware id ("GSM5C7D"); without it, the primary one.
- * monitor "SQUINT" is the Squint Firefox extension's brightness ceiling instead of a monitor (lib/squint.js). */
+ * monitor "SQUINT" is the Squint Firefox extension's level (reduction, 0 = off) instead of a monitor (lib/squint.js). */
 
 const fs = require('fs');
 const net = require('net');
@@ -30,7 +30,7 @@ const monOf = (monitor) => {
 	return mons.get(monitor);
 };
 const io = (monitor) => (monitor === 'SQUINT' ? squint : ddc);
-/** the values a key or drag can reach: Squint's ceiling stays within 5..95 */
+/** the values a key or drag can reach: Squint's level is 0..95 */
 const range = (m) => (m.monitor === 'SQUINT' ? [squint.MIN, squint.MAX] : [0, m.max]);
 const monitorOf = (settings) => (typeof settings.monitor === 'string' ? settings.monitor.trim().toUpperCase() : '');
 

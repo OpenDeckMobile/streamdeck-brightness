@@ -1,7 +1,7 @@
 'use strict';
 // node test.js [outDir]   - pairing/rendering asserts; with outDir, also writes sample PNGs to look at.
 // node test.js --ddc      - also reads (never writes) the primary monitor's brightness.
-// node test.js --squint   - also round-trips the Squint native host (close Firefox first: it owns the pipe).
+// node test.js --squint   - also round-trips the Squint native host on a test pipe.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -73,7 +73,8 @@ if (out) {
 		console.log('ddc', a, Date.now() - t, 'ms for two queued reads');
 	}
 	if (process.argv.includes('--squint')) {
-		// the native host between a fake extension (its stdio) and lib/squint.js; needs Firefox's own host not running
+		// the native host between a fake extension (its stdio) and lib/squint.js, on a pipe of its own beside Firefox's
+		process.env.SQUINT_PIPE = '\\\\.\\pipe\\squint-test-' + process.pid;
 		const host = require('child_process').spawn(process.execPath, [path.join(lib, '..', 'squint', 'host.js')]);
 		const frame = (o) => {
 			const b = Buffer.from(JSON.stringify(o)), h = Buffer.alloc(4);
@@ -81,22 +82,22 @@ if (out) {
 			return Buffer.concat([h, b]);
 		};
 		const fromHost = () => new Promise((res) => host.stdout.once('data', (d) => res(JSON.parse(d.subarray(4)))));
-		host.stdin.write(frame({ ceiling: 0.45 }));
+		host.stdin.write(frame({ level: 55 })); // ceiling 45 %
 		await new Promise((r) => setTimeout(r, 500));
 		const squint = require(path.join(lib, 'squint'));
 		const seen = [];
 		squint.onChange = (n) => seen.push(n);
-		assert.deepStrictEqual(await squint.get(), { cur: 45, max: 100 });
+		assert.deepStrictEqual(await squint.get(), { cur: 55, max: 100 });
 		const sent = fromHost();
 		await squint.set('SQUINT', 60);
-		assert.deepStrictEqual(await sent, { ceiling: 0.6 });
+		assert.deepStrictEqual(await sent, { level: 60 });
 		await new Promise((r) => setTimeout(r, 600)); // past the echo window
-		host.stdin.write(frame({ ceiling: 0.3 })); // a popup change reaches the deck
+		host.stdin.write(frame({ level: 0 })); // Squint turned off in the popup reaches the deck
 		await new Promise((r) => setTimeout(r, 200));
 		host.stdin.end(); // Firefox closed: the host exits and the keys go dim
 		await new Promise((r) => host.on('exit', r));
 		await new Promise((r) => setTimeout(r, 200));
-		assert.deepStrictEqual(seen.slice(-2), [30, null]);
+		assert.deepStrictEqual(seen.slice(-2), [0, null]);
 		console.log('squint bridge ok');
 	}
 	console.log('ok');

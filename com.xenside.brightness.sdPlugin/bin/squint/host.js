@@ -1,14 +1,14 @@
 'use strict';
 /* Native messaging host squint_bridge: Firefox starts it when the Squint extension loads and it lives until Firefox
- * closes. It relays Squint's brightness ceiling between the extension (stdin/stdout, 4-byte length + JSON) and the
- * plugin (lines on \\.\pipe\squint): the host sends "<percent>" on connect and on every change, the plugin sends
- * "s <percent>". */
+ * closes. It relays Squint's level (the reduction, 100 - ceiling %; 0 = off) between the extension (stdin/stdout,
+ * 4-byte length + JSON {level}) and the plugin (lines on \\.\pipe\squint): the host sends "<level>" on connect and on
+ * every change, the plugin sends "s <level>". */
 
 const net = require('net');
 
-const PIPE = '\\\\.\\pipe\\squint';
+const PIPE = process.env.SQUINT_PIPE || '\\\\.\\pipe\\squint'; // override: test.js runs beside Firefox's host
 const PLUGIN_PIPE = '\\\\.\\pipe\\com.xenside.brightness';
-let ceiling = null; // percent
+let level = null; // percent
 const clients = new Set();
 
 function post(o) {
@@ -28,9 +28,9 @@ process.stdin.on('data', (d) => {
 			msg = JSON.parse(buf.subarray(4, 4 + n));
 		} catch {}
 		buf = buf.subarray(4 + n);
-		if (msg && Number.isFinite(msg.ceiling)) {
-			ceiling = Math.round(msg.ceiling * 100);
-			for (const c of clients) c.write(ceiling + '\n');
+		if (msg && Number.isFinite(msg.level)) {
+			level = Math.round(msg.level);
+			for (const c of clients) c.write(level + '\n');
 		}
 	}
 });
@@ -38,7 +38,7 @@ process.stdin.on('end', () => process.exit(0)); // Firefox closed the port
 
 const server = net.createServer((sock) => {
 	clients.add(sock);
-	if (ceiling != null) sock.write(ceiling + '\n');
+	if (level != null) sock.write(level + '\n');
 	let lines = '';
 	sock.setEncoding('ascii');
 	sock.on('data', (d) => {
@@ -50,7 +50,7 @@ const server = net.createServer((sock) => {
 			if (cmd === 's' && Number.isFinite(Number(n))) last = Number(n);
 		}
 		// a drag sends a burst: only the newest value goes to every tab
-		if (last != null) post({ ceiling: last / 100 });
+		if (last != null) post({ level: last });
 		if (lines.length > 64) sock.destroy();
 	});
 	sock.on('error', () => {});
