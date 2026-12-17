@@ -1,7 +1,7 @@
 {
 	"name": "squint_bridge",
 	"description": "Relays Squint's brightness ceiling to the Monitor Brightness Stream Deck plugin",
-	"path": "host.bat",
+	"path": "squint_bridge.exe",
 	"type": "stdio",
 	"allowed_extensions": ["squint@brightness-overlay"]
 }
