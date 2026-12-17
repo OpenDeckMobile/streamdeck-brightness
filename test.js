@@ -46,6 +46,10 @@ assert.match(pairSvg(0.5, true, { ...vDown, s: { name: 'LG <1>' } }), />LG &#60;
 assert.match(powerSvg(true, true, { s: { name: 'LG' } }), /stroke="#67a4ff".*>LG ON</);
 assert.match(powerSvg(false, true, { s }), /stroke="#4c70a3".*>Monitor OFF</);
 assert.match(powerSvg(true, false, { s }), /opacity="0.45"/);
+// off (Squint at 0): red like a muted NEO key, slashed sun, OFF in place of the value
+assert.match(pairSvg(0, true, { ...vDown, off: true }), /fill="#623d46".*>OFF</);
+assert.match(gaugeSvg(0, true, { s, off: true }), /stroke="#ff6783".*>OFF</);
+assert.doesNotMatch(pairSvg(0, true, vDown), /OFF|#623d46/);
 // rendered as PNG (resvg loads)
 assert.ok(toPng(pairSvg(0.5, true, vUp)).startsWith('data:image/png;base64,'));
 
@@ -59,6 +63,9 @@ if (out) {
 	}
 	png('gauge_0.6', gaugeSvg(0.6, true, { s }));
 	png('down_off', pairSvg(0.5, false, vDown));
+	png('squint_up_off', pairSvg(0, true, { ...vUp, off: true }));
+	png('squint_down_off', pairSvg(0, true, { ...vDown, off: true }));
+	png('squint_gauge_off', gaugeSvg(0, true, { s, off: true }));
 	png('power_on', powerSvg(true, true, { s: { ...s, name: 'XG2401' } }));
 	png('power_off', powerSvg(false, true, { s: { ...s, name: 'XG2401' } }));
 	console.log('PNGs in', out);

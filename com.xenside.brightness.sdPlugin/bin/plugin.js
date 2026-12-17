@@ -46,8 +46,9 @@ function render() {
 		let svg;
 		if (!k.sign) svg = powerSvg(m.power !== false, m.power != null, { s });
 		else {
-			const level = m.cur == null ? 0 : m.cur / m.max, geo = pairGeo(k, faders);
-			svg = geo ? pairSvg(level, m.live, { ...geo, s }) : gaugeSvg(level, m.live, { s });
+			// Squint at 0 is turned off: drawn like a muted app on Volume Controller NEO
+			const level = m.cur == null ? 0 : m.cur / m.max, geo = pairGeo(k, faders), off = m.monitor === 'SQUINT' && m.cur === 0;
+			svg = geo ? pairSvg(level, m.live, { ...geo, s, off }) : gaugeSvg(level, m.live, { s, off });
 		}
 		// the phone deck is slow to take images, so only send ones that changed
 		if (svg === k.svg) continue;
