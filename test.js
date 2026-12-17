@@ -75,7 +75,7 @@ if (out) {
 	if (process.argv.includes('--squint')) {
 		// the native host between a fake extension (its stdio) and lib/squint.js, on a pipe of its own beside Firefox's
 		process.env.SQUINT_PIPE = '\\\\.\\pipe\\squint-test-' + process.pid;
-		const host = require('child_process').spawn(process.execPath, [path.join(lib, '..', 'squint', 'host.js')]);
+		const host = require('child_process').spawn(path.join(lib, '..', 'squint', 'squint_bridge.exe'));
 		const frame = (o) => {
 			const b = Buffer.from(JSON.stringify(o)), h = Buffer.alloc(4);
 			h.writeUInt32LE(b.length);

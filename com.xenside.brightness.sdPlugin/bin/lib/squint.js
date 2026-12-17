@@ -1,6 +1,6 @@
 'use strict';
 /* The SQUINT "monitor": the Squint Firefox extension's level, through its native host
- * (../squint/host.js) on \\.\pipe\squint. Same get/set/getPower shape as ddc.js. The host pushes the value on
+ * (../squint/squint_bridge.exe) on \\.\pipe\squint. Same get/set/getPower shape as ddc.js. The host pushes the value on
  * connect and on every change (popup, Alt+D / Alt+[ / Alt+]), so nothing is polled. The level is the reduction,
  * 100 - ceiling %: 0 turns Squint off and 95 is its darkest ceiling (5 %). */
 
